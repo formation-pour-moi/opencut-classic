@@ -88,7 +88,7 @@ class WasmCompositor {
 	}
 
 	render(frame: FrameDescriptor) {
-		renderFrame(frame);
+		renderFrame(normalizeFrameDescriptor(frame));
 		if (isRenderPerfEnabled()) {
 			recordWasmFrameProfile(
 				getLastFrameProfile() as Array<{ name: string; durationMs: number }>,
@@ -180,6 +180,25 @@ class WasmCompositor {
 			height: texture.height,
 		});
 	}
+}
+
+function normalizeFrameDescriptor(frame: FrameDescriptor): FrameDescriptor {
+	return {
+		...frame,
+		items: frame.items.map((item) => {
+			if (item.type === "sceneEffect") {
+				return {
+					type: "sceneEffect",
+					effectPassGroups: item.effectPassGroups ?? [],
+				};
+			}
+
+			return {
+				...item,
+				effectPassGroups: item.effectPassGroups ?? [],
+			};
+		}),
+	};
 }
 
 export const wasmCompositor = new WasmCompositor();

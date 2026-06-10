@@ -212,20 +212,22 @@ export class RendererManager {
 			const cancelInterval = setInterval(checkCancel, 100);
 
 			try {
-				const buffer = await exporter.export({ rootNode: scene });
+				const exportResult = await exporter.export({ rootNode: scene });
 				clearInterval(cancelInterval);
 
 				if (cancelled) {
 					return { success: false, cancelled: true };
 				}
 
-				if (!buffer) {
+				if (!exportResult.buffer) {
 					return { success: false, error: "Export failed to produce buffer" };
 				}
 
 				return {
 					success: true,
-					buffer,
+					buffer: exportResult.buffer,
+					effectiveFormat: exportResult.format,
+					warning: exportResult.warning,
 				};
 			} finally {
 				clearInterval(cancelInterval);

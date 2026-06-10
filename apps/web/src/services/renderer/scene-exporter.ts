@@ -11,6 +11,10 @@ import {
 	QUALITY_MEDIUM,
 	QUALITY_HIGH,
 	QUALITY_VERY_HIGH,
+	getFirstEncodableVideoCodec,
+	getFirstEncodableAudioCodec,
+	type VideoCodec,
+	type AudioCodec,
 } from "mediabunny";
 import type { FrameRate } from "opencut-wasm";
 import { mediaTimeToSeconds } from "opencut-wasm";
@@ -37,12 +41,111 @@ const qualityMap = {
 	very_high: QUALITY_VERY_HIGH,
 };
 
+export type SceneExportResult = {
+	buffer: ArrayBuffer | null;
+	format: ExportFormat;
+	warning?: string;
+};
+
 export type SceneExporterEvents = {
 	progress: [progress: number];
 	complete: [buffer: ArrayBuffer];
 	error: [error: Error];
 	cancelled: [];
 };
+
+function formatForVideoCodec(codec: VideoCodec): ExportFormat {
+	return codec === "avc" ? "mp4" : "webm";
+}
+
+async function resolveExportEncoding({
+	requestedFormat,
+	width,
+	height,
+	quality,
+	shouldIncludeAudio,
+	audioBuffer,
+}: {
+	requestedFormat: ExportFormat;
+	width: number;
+	height: number;
+	quality: ExportQuality;
+	shouldIncludeAudio: boolean;
+	audioBuffer?: AudioBuffer;
+}): Promise<{
+	format: ExportFormat;
+	videoCodec: VideoCodec;
+	includeAudio: boolean;
+	audioCodec: AudioCodec | null;
+	warning?: string;
+}> {
+	const bitrate = qualityMap[quality];
+	const videoOptions = { width, height, bitrate };
+	const warnings: string[] = [];
+
+	const mp4Codecs: VideoCodec[] = ["avc"];
+	const webmCodecs: VideoCodec[] = ["vp9", "vp8"];
+	const preferredVideoCodecs =
+		requestedFormat === "mp4" ? mp4Codecs : webmCodecs;
+
+	let videoCodec = await getFirstEncodableVideoCodec(
+		preferredVideoCodecs,
+		videoOptions,
+	);
+
+	if (!videoCodec) {
+		const fallbackCodecs =
+			requestedFormat === "mp4" ? webmCodecs : mp4Codecs;
+		videoCodec = await getFirstEncodableVideoCodec(
+			fallbackCodecs,
+			videoOptions,
+		);
+
+		if (videoCodec) {
+			warnings.push(
+				requestedFormat === "mp4"
+					? "H.264 indisponible dans ce navigateur : export WebM à la place."
+					: "VP9 indisponible : export MP4 à la place.",
+			);
+		}
+	}
+
+	if (!videoCodec) {
+		throw new Error(
+			"L'encodage vidéo n'est pas pris en charge par ce navigateur. Essayez Chrome.",
+		);
+	}
+
+	const format = formatForVideoCodec(videoCodec);
+
+	let includeAudio = shouldIncludeAudio && !!audioBuffer;
+	let audioCodec: AudioCodec | null = null;
+
+	if (includeAudio && audioBuffer) {
+		const preferredAudio: AudioCodec[] =
+			format === "webm" ? ["opus"] : ["aac"];
+		audioCodec = await getFirstEncodableAudioCodec(preferredAudio, {
+			numberOfChannels: audioBuffer.numberOfChannels,
+			sampleRate: audioBuffer.sampleRate,
+			bitrate,
+		});
+
+		if (!audioCodec) {
+			includeAudio = false;
+			warnings.push(
+				"Encodage audio indisponible : export vidéo sans piste audio.",
+			);
+		}
+	}
+
+	return {
+		format,
+		videoCodec,
+		includeAudio,
+		audioCodec,
+		warning: warnings.length > 0 ? warnings.join(" ") : undefined,
+	};
+}
 
 export class SceneExporter extends EventEmitter<SceneExporterEvents> {
 	private renderer: CanvasRenderer;
@@ -83,7 +186,7 @@ export class SceneExporter extends EventEmitter<SceneExporterEvents> {
 		rootNode,
 	}: {
 		rootNode: RootNode;
-	}): Promise<ArrayBuffer | null> {
+	}): Promise<SceneExportResult> {
 		const fps = this.renderer.fps;
 		const fpsFloat = frameRateToFloat(fps);
 		const ticksPerFrame = Math.round(
@@ -91,8 +194,17 @@ export class SceneExporter extends EventEmitter<SceneExporterEvents> {
 		);
 		const frameCount = Math.floor(rootNode.duration / ticksPerFrame);
 
+		const encoding = await resolveExportEncoding({
+			requestedFormat: this.format,
+			width: this.renderer.width,
+			height: this.renderer.height,
+			quality: this.quality,
+			shouldIncludeAudio: this.shouldIncludeAudio,
+			audioBuffer: this.audioBuffer,
+		});
+
 		const outputFormat =
-			this.format === "webm" ? new WebMOutputFormat() : new Mp4OutputFormat();
+			encoding.format === "webm" ? new WebMOutputFormat() : new Mp4OutputFormat();
 
 		const output = new Output({
 			format: outputFormat,
@@ -100,28 +212,16 @@ export class SceneExporter extends EventEmitter<SceneExporterEvents> {
 		});
 
 		const videoSource = new CanvasSource(this.renderer.getOutputCanvas(), {
-			codec: this.format === "webm" ? "vp9" : "avc",
+			codec: encoding.videoCodec,
 			bitrate: qualityMap[this.quality],
 		});
 
 		output.addVideoTrack(videoSource, { frameRate: fpsFloat });
 
 		let audioSource: AudioBufferSource | null = null;
-		if (this.shouldIncludeAudio && this.audioBuffer) {
-			let audioCodec: "aac" | "opus" = this.format === "webm" ? "opus" : "aac";
-
-			if (audioCodec === "aac" && typeof AudioEncoder !== "undefined") {
-				const { supported } = await AudioEncoder.isConfigSupported({
-					codec: "mp4a.40.2",
-					sampleRate: this.audioBuffer.sampleRate,
-					numberOfChannels: this.audioBuffer.numberOfChannels,
-					bitrate: 192000,
-				});
-				if (!supported) audioCodec = "opus";
-			}
-
+		if (encoding.includeAudio && this.audioBuffer && encoding.audioCodec) {
 			audioSource = new AudioBufferSource({
-				codec: audioCodec,
+				codec: encoding.audioCodec,
 				bitrate: qualityMap[this.quality],
 			});
 			output.addAudioTrack(audioSource);
@@ -138,7 +238,7 @@ export class SceneExporter extends EventEmitter<SceneExporterEvents> {
 			if (this.isCancelled) {
 				await output.cancel();
 				this.emit("cancelled");
-				return null;
+				return { buffer: null, format: encoding.format, warning: encoding.warning };
 			}
 
 			const timeTicks = i * ticksPerFrame;
@@ -152,7 +252,7 @@ export class SceneExporter extends EventEmitter<SceneExporterEvents> {
 		if (this.isCancelled) {
 			await output.cancel();
 			this.emit("cancelled");
-			return null;
+			return { buffer: null, format: encoding.format, warning: encoding.warning };
 		}
 
 		videoSource.close();
@@ -162,10 +262,10 @@ export class SceneExporter extends EventEmitter<SceneExporterEvents> {
 		const buffer = output.target.buffer;
 		if (!buffer) {
 			this.emit("error", new Error("Failed to export video"));
-			return null;
+			return { buffer: null, format: encoding.format, warning: encoding.warning };
 		}
 
 		this.emit("complete", buffer);
-		return buffer;
+		return { buffer, format: encoding.format, warning: encoding.warning };
 	}
 }

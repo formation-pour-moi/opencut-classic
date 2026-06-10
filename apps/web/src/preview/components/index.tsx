@@ -18,6 +18,7 @@ import type {
 	PreviewOverlayInstance,
 } from "@/preview/overlays";
 import { PreviewContextMenu } from "./context-menu";
+import { resolveScormStudioBackgroundColor } from "@/integrations/scorm-studio-branding"; // scorm-studio-embed
 import { PreviewToolbar } from "./toolbar";
 import {
 	PreviewViewportProvider,
@@ -319,7 +320,9 @@ function PreviewCanvas({
 									background:
 										activeProject.settings.background.type === "blur"
 											? "transparent"
-											: activeProject?.settings.background.color,
+											: resolveScormStudioBackgroundColor({
+													background: activeProject.settings.background,
+												}),
 								}}
 							/>
 								<PreviewOverlayLayer

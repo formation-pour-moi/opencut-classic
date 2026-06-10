@@ -289,3 +289,10 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* scorm-studio-embed: animation barre de progression transcription */
+@keyframes transcription-progress {
+  0%   { transform: translateX(-100%); }
+  50%  { transform: translateX(200%); }
+  100% { transform: translateX(200%); }
+}

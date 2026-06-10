@@ -12,11 +12,19 @@ import {
 	Settings01Icon,
 	SlidersHorizontalIcon,
 	ColorsIcon,
+	Mic01Icon,
+	AiBrain01Icon,
+	Video01Icon,
+	Image02Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 
 export const TAB_KEYS = [
 	"media",
+	"voice",
+	"rec",
+	"images",
+	"ai",
 	"sounds",
 	"text",
 	"stickers",
@@ -39,6 +47,22 @@ export const tabs = {
 	media: {
 		icon: createHugeiconsIcon({ icon: Folder03Icon }),
 		label: "Media",
+	},
+	voice: {
+		icon: createHugeiconsIcon({ icon: Mic01Icon }),
+		label: "Voix", // scorm-studio-embed
+	},
+	rec: {
+		icon: createHugeiconsIcon({ icon: Video01Icon }),
+		label: "Rec", // scorm-studio-embed
+	},
+	images: {
+		icon: createHugeiconsIcon({ icon: Image02Icon }),
+		label: "Images", // scorm-studio-embed
+	},
+	ai: {
+		icon: createHugeiconsIcon({ icon: AiBrain01Icon }),
+		label: "IA", // scorm-studio-embed
 	},
 	sounds: {
 		icon: createHugeiconsIcon({ icon: HeadphonesIcon }),

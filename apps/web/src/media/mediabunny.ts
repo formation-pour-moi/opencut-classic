@@ -1,10 +1,15 @@
 import {
 	Input,
+	InputDisposedError,
 	ALL_FORMATS,
 	BlobSource,
 	VideoSampleSink,
 	type VideoCodec,
 } from "mediabunny";
+
+export function isInputDisposedError(error: unknown): boolean {
+	return error instanceof InputDisposedError;
+}
 import { createTimelineAudioBuffer } from "@/media/audio";
 import type { SceneTracks } from "@/timeline";
 import type { MediaAsset } from "@/media/types";
@@ -73,6 +78,12 @@ export async function readVideoFile({
 			canDecode,
 			thumbnailUrl,
 		};
+	} catch (error) {
+		if (isInputDisposedError(error)) {
+			throw new Error("Video processing was cancelled.");
+		}
+
+		throw error;
 	} finally {
 		input.dispose();
 	}

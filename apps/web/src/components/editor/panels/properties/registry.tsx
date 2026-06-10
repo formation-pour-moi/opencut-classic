@@ -21,6 +21,7 @@ import {
 	MusicNote03Icon,
 	MagicWand05Icon,
 	DashboardSpeed02Icon,
+	AudioWave01Icon,
 } from "@hugeicons/core-free-icons";
 import { ElementParamsTab } from "./components/element-params-tab";
 import { ClipEffectsTab, StandaloneEffectTab } from "@/effects/components/effects-tab";
@@ -28,6 +29,8 @@ import { MasksTab } from "@/masks/components/masks-tab";
 import { SpeedTab } from "@/speed/components/speed-tab";
 import { GraphicTab } from "@/graphics/components/graphic-tab";
 import { OcShapesIcon } from "@/components/icons";
+import { TranscriptionTab } from "./components/transcription-tab";
+import { isScormStudioEmbedded } from "@/integrations/scorm-studio-types";
 
 const TRANSFORM_PARAM_KEYS = [
 	"transform.positionX",
@@ -205,6 +208,21 @@ function buildGraphicTab({
 	};
 }
 
+function buildTranscriptionTab({
+	element,
+}: {
+	element: AudioElement;
+}): PropertiesTabDef {
+	return {
+		id: "transcription",
+		label: "Transcription",
+		icon: <HugeiconsIcon icon={AudioWave01Icon} size={16} />,
+		content: ({ trackId }) => (
+			<TranscriptionTab element={element} trackId={trackId} />
+		),
+	};
+}
+
 function buildStandaloneEffectTab({
 	element,
 }: {
@@ -309,9 +327,15 @@ function getAudioConfig({
 }: {
 	element: AudioElement;
 }): ElementPropertiesConfig {
+	const tabs = [buildAudioTab({ element }), buildSpeedTab({ element })];
+
+	if (isScormStudioEmbedded() && element.sourceType === "upload") {
+		tabs.push(buildTranscriptionTab({ element }));
+	}
+
 	return {
 		defaultTab: "audio",
-		tabs: [buildAudioTab({ element }), buildSpeedTab({ element })],
+		tabs,
 	};
 }
 

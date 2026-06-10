@@ -28,6 +28,7 @@ import { loadFonts } from "@/fonts/google-fonts";
 import { DEFAULTS } from "@/timeline/defaults";
 import { getElementFontFamilies } from "@/timeline/element-utils";
 import { getRaisedProjectFpsForImportedMedia } from "@/fps/utils";
+import { notifyScormStudioCloudSave } from "@/integrations/scorm-studio-cloud-sync"; // scorm-studio-embed
 import type { MediaAsset } from "@/media/types";
 
 export interface MigrationState {
@@ -204,6 +205,7 @@ export class ProjectManager {
 			await storageService.saveProject({ project: updatedProject });
 			this.active = updatedProject;
 			this.updateMetadata(updatedProject);
+			notifyScormStudioCloudSave({ editor: this.editor }); // scorm-studio-embed
 		} catch (error) {
 			console.error("Failed to save project:", error);
 		}

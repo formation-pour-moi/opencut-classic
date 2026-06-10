@@ -6,19 +6,14 @@ import {
 	DropdownMenu,
 	DropdownMenuContent,
 	DropdownMenuItem,
-	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
-import Link from "next/link";
 import { RenameProjectDialog } from "@/project/components/rename-project-dialog";
 import { DeleteProjectDialog } from "@/project/components/delete-project-dialog";
 import { useRouter } from "next/navigation";
-import { FaDiscord } from "react-icons/fa6";
 import { ExportButton } from "./export-button";
-import { FeedbackPopover } from "@/feedback/components/feedback-popover";
 import { ThemeToggle } from "../theme-toggle";
 import { DEFAULT_LOGO_URL } from "@/site/brand";
-import { SOCIAL_LINKS } from "@/site/social";
 import { toast } from "sonner";
 import { useEditor } from "@/editor/use-editor";
 import { CommandIcon, Logout05Icon } from "@hugeicons/core-free-icons";
@@ -26,6 +21,9 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { ShortcutsDialog } from "@/actions/components/shortcuts-dialog";
 import Image from "next/image";
 import { cn } from "@/utils/ui";
+import { CloudSyncIndicator } from "@/components/editor/cloud-sync-indicator"; // scorm-studio-embed
+import { ScormStudioHistoryButtons } from "@/integrations/scorm-studio-history-buttons"; // scorm-studio-embed
+import { ScormStudioProjectEclairsCounter } from "@/integrations/scorm-studio-project-eclairs-counter"; // scorm-studio-embed
 
 export function EditorHeader() {
 	return (
@@ -33,9 +31,12 @@ export function EditorHeader() {
 			<div className="flex items-center gap-1">
 				<ProjectDropdown />
 				<EditableProjectName />
+				<ScormStudioHistoryButtons />
+				<ScormStudioProjectEclairsCounter />
 			</div>
 			<nav className="flex items-center gap-2">
-				<FeedbackPopover />
+				<CloudSyncIndicator />
+				{/* scorm-studio-embed: feedback removed */}
 				<ExportButton />
 				<ThemeToggle />
 			</nav>
@@ -137,17 +138,7 @@ function ProjectDropdown() {
 						Shortcuts
 					</DropdownMenuItem>
 
-					<DropdownMenuSeparator />
-
-					<DropdownMenuItem asChild icon={<FaDiscord className="size-4!" />}>
-						<Link
-							href={SOCIAL_LINKS.discord}
-							target="_blank"
-							rel="noopener noreferrer"
-						>
-							Discord
-						</Link>
-					</DropdownMenuItem>
+					{/* scorm-studio-embed: discord removed */}
 				</DropdownMenuContent>
 			</DropdownMenu>
 			<RenameProjectDialog

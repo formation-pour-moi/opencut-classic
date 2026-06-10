@@ -26,7 +26,8 @@ export function StoragePersistenceDialog() {
 						runs low.
 					</p>
 					<p className="text-base text-muted-foreground">
-						Allow OpenCut to protect them?
+						{/* scorm-studio-embed */}
+						Autoriser la protection de vos projets ?
 					</p>
 				</DialogBody>
 				<DialogFooter>

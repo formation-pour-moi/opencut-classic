@@ -77,10 +77,12 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { uppercase } from "@/utils/string";
-import { useMemo, type ComponentProps, type ReactNode } from "react";
+import { useMemo, useCallback, type ComponentProps, type ReactNode } from "react";
 import type { SelectedKeyframeRef, ElementKeyframe } from "@/animation/types";
 import { cn } from "@/utils/ui";
 import { usePropertiesStore } from "@/components/editor/panels/properties/stores/properties-store";
+import { useScormStudioStore } from "@/integrations/scorm-studio-store";
+import { isScormStudioEmbedded } from "@/integrations/scorm-studio-types";
 import { getTrackTypeForElementType } from "@/timeline/placement/compatibility";
 import { useTimelineStore } from "@/timeline/timeline-store";
 import { KEYFRAME_LANE_HEIGHT_PX } from "./layout";
@@ -551,6 +553,8 @@ function ElementInner({
 	const isReducedOpacity =
 		(canElementBeHidden(visibleElement) && visibleElement.hidden) ||
 		isDropTarget;
+	const audioSplitSide =
+		element.type === "audio" ? detectAudioSplitSide(element.name) : null;
 	return (
 		<div
 			className="absolute top-0 bottom-0"
@@ -585,11 +589,13 @@ function ElementInner({
 						<div
 							className={cn(
 								"flex shrink-0 items-center overflow-hidden",
-								getTimelineElementClassName({
-									type: getTrackTypeForElementType({
-										elementType: element.type,
-									}),
-								}),
+								audioSplitSide === "right"
+									? "bg-[#5D7ABA]"
+									: getTimelineElementClassName({
+											type: getTrackTypeForElementType({
+												elementType: element.type,
+											}),
+										}),
 								isReducedOpacity && "opacity-50",
 							)}
 							style={{ height: `${baseTrackHeight}px` }}
@@ -978,6 +984,39 @@ function GraphicElementContent({
 	);
 }
 
+// scorm-studio-embed: visual differentiation for split audio elements
+function detectAudioSplitSide(name: string): "left" | "right" | null {
+	if (name.endsWith(" (right)")) {
+		return "right";
+	}
+
+	if (name.endsWith(" (left)")) {
+		return "left";
+	}
+
+	return null;
+}
+
+const SPLIT_RIGHT_WAVEFORM_COLOR = "rgba(255, 210, 100, 0.8)";
+
+function SplitCutMark({ side }: { side: "left" | "right" }) {
+	return (
+		<div
+			className={cn(
+				"pointer-events-none absolute top-0 bottom-0 z-10 flex items-center",
+				side === "right" ? "left-0" : "right-0",
+			)}
+		>
+			<div
+				className={cn(
+					"h-full w-px",
+					side === "right" ? "bg-yellow-300/70" : "bg-white/30",
+				)}
+			/>
+		</div>
+	);
+}
+
 function AudioElementContent({
 	element,
 	trackId,
@@ -997,6 +1036,36 @@ function AudioElementContent({
 			? (mediaAssets.find((asset) => asset.id === element.mediaId) ?? null)
 			: null;
 
+	const editor = useEditor();
+
+	// Transcription cache (SCORM Studio only)
+	const transcriptionEntry = useScormStudioStore((state) =>
+		element.sourceType === "upload" && isScormStudioEmbedded()
+			? state.transcriptions[element.mediaId]
+			: undefined,
+	);
+
+	const trimStartSec = element.trimStart / TICKS_PER_SECOND;
+	const durationSec = element.duration / TICKS_PER_SECOND;
+
+	const visibleWords = useMemo(() => {
+		if (transcriptionEntry?.status !== "done") {
+			return [];
+		}
+		return transcriptionEntry.words.filter(
+			(w) => w.start >= trimStartSec && w.start < trimStartSec + durationSec,
+		);
+	}, [transcriptionEntry, trimStartSec, durationSec]);
+
+	const seekToWord = useCallback(
+		(wordStart: number) => {
+			const offsetSec = wordStart - trimStartSec;
+			const seekTime = element.startTime + Math.round(offsetSec * TICKS_PER_SECOND);
+			editor.playback.seek({ time: seekTime });
+		},
+		[editor, element.startTime, trimStartSec],
+	);
+
 	const audioBuffer =
 		element.sourceType === "library" ? element.buffer : undefined;
 	const audioUrl =
@@ -1008,6 +1077,11 @@ function AudioElementContent({
 			? buildWaveformSourceKey({ kind: "media", id: element.mediaId })
 			: buildWaveformSourceKey({ kind: "library", id: element.sourceUrl });
 	const mediaLabel = mediaAsset?.name ?? element.name;
+	const splitSide = detectAudioSplitSide(element.name);
+	const waveformColor =
+		splitSide === "right"
+			? SPLIT_RIGHT_WAVEFORM_COLOR
+			: TIMELINE_TRACK_THEME.audio.waveformColor;
 	const gainSamples = useMemo(
 		() =>
 			buildWaveformGainSamples({
@@ -1016,9 +1090,13 @@ function AudioElementContent({
 			}),
 		[element],
 	);
+
+	const isLoadingTranscription = transcriptionEntry?.status === "loading";
+
 	if (audioBuffer || audioUrl || sourceFile) {
 		return (
 			<div className="group/audio relative size-full">
+				{splitSide !== null && <SplitCutMark side={splitSide} />}
 				<MediaElementHeader name={mediaLabel} hasFade={false} />
 				<div className="absolute inset-x-0 top-5 bottom-0 overflow-hidden">
 					<AudioWaveform
@@ -1028,25 +1106,68 @@ function AudioElementContent({
 						audioUrl={audioUrl}
 						gainSamples={gainSamples}
 						pixelsPerSecond={pixelsPerSecond}
-						clipDurationSec={element.duration / TICKS_PER_SECOND}
+						clipDurationSec={durationSec}
 						retime={element.retime}
-						sourceStartSec={element.trimStart / TICKS_PER_SECOND}
-						color={TIMELINE_TRACK_THEME.audio.waveformColor}
+						sourceStartSec={trimStartSec}
+						color={waveformColor}
 					/>
+					{visibleWords.length > 0 && (
+						<TranscriptionWords words={visibleWords} onSeek={seekToWord} />
+					)}
 					<AudioVolumeLine element={element} trackId={trackId} />
 				</div>
+				{isLoadingTranscription && <TranscriptionLoadingBar />}
 			</div>
 		);
 	}
 
 	return (
 		<div className="group/audio relative size-full">
+			{splitSide !== null && <SplitCutMark side={splitSide} />}
 			<div className="flex size-full items-center pl-2">
 				<span className="text-foreground/80 truncate text-xs">
 					{element.name}
 				</span>
 			</div>
+			{isLoadingTranscription && <TranscriptionLoadingBar />}
 			<AudioVolumeLine element={element} trackId={trackId} />
+		</div>
+	);
+}
+
+function TranscriptionLoadingBar() {
+	return (
+		<div className="pointer-events-none absolute bottom-0 left-0 right-0 h-0.5 overflow-hidden bg-green-900/40">
+			<div className="h-full w-1/3 animate-[transcription-progress_1.4s_ease-in-out_infinite] bg-green-400" />
+		</div>
+	);
+}
+
+type TranscriptionWord = { text: string; start: number; end: number };
+
+function TranscriptionWords({
+	words,
+	onSeek,
+}: {
+	words: TranscriptionWord[];
+	onSeek: (start: number) => void;
+}) {
+	return (
+		<div className="pointer-events-auto absolute bottom-1 left-1 right-1 flex items-center gap-x-0.5 overflow-hidden">
+			{words.map((word, i) => (
+				<button
+					// eslint-disable-next-line react/no-array-index-key
+					key={i}
+					type="button"
+					className="shrink-0 whitespace-nowrap rounded px-0.5 text-[9px] leading-none text-white/60 transition-colors hover:bg-white/15 hover:text-white"
+					onClick={(e) => {
+						e.stopPropagation();
+						onSeek(word.start);
+					}}
+				>
+					{word.text}
+				</button>
+			))}
 		</div>
 	);
 }

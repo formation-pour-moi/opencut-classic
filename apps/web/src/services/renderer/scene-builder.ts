@@ -13,6 +13,11 @@ import type { AnyBaseNode } from "./nodes/base-node";
 import type { TBackground, TCanvasSize } from "@/project/types";
 import { DEFAULT_BACKGROUND_BLUR_INTENSITY } from "@/background/blur";
 import {
+	buildScormStudioBackgroundBrandingNodes,
+	resolveScormStudioBackgroundColor,
+	shouldShowScormStudioBackgroundBranding,
+} from "@/integrations/scorm-studio-branding"; // scorm-studio-embed
+import {
 	buildTransformFromParams,
 	readBlendModeFromParams,
 	readOpacityFromParams,
@@ -262,7 +267,20 @@ export function buildScene({
 		background.type === "color" &&
 		background.color !== "transparent"
 	) {
-		rootNode.add(new ColorNode({ color: background.color }));
+		rootNode.add(
+			new ColorNode({
+				color: resolveScormStudioBackgroundColor({ background }),
+			}),
+		);
+
+		if (shouldShowScormStudioBackgroundBranding({ background })) {
+			for (const brandingNode of buildScormStudioBackgroundBrandingNodes({
+				canvasSize,
+				duration,
+			})) {
+				rootNode.add(brandingNode);
+			}
+		}
 	}
 
 	for (const node of allNodes) {

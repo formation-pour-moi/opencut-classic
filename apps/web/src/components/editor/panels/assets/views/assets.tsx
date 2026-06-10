@@ -48,6 +48,8 @@ import {
 import { MASKABLE_ELEMENT_TYPES } from "@/timeline";
 import type { MediaAsset } from "@/media/types";
 import { cn } from "@/utils/ui";
+import { MediathequeSection } from "@/components/editor/panels/assets/views/mediatheque-section"; // scorm-studio-embed
+import { isScormStudioEmbedded } from "@/integrations/scorm-studio-types"; // scorm-studio-embed
 import {
 	CloudUploadIcon,
 	GridViewIcon,
@@ -58,6 +60,7 @@ import {
 	Video01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
+
 
 export function MediaView() {
 	const editor = useEditor();
@@ -186,6 +189,7 @@ export function MediaView() {
 	const orderedMediaIds = useMemo(() => {
 		return filteredMediaItems.map((item) => item.id);
 	}, [filteredMediaItems]);
+	const isEmbedded = isScormStudioEmbedded();
 
 	return (
 		<>
@@ -208,14 +212,41 @@ export function MediaView() {
 				contentClassName="h-full"
 				{...dragProps}
 			>
-				{isDragOver || filteredMediaItems.length === 0 ? (
-					<MediaDragOverlay
-						isVisible={true}
-						isProcessing={isProcessing}
-						progress={progress}
-						onClick={openFilePicker}
-					/>
-				) : (
+				{isEmbedded ? (
+					<div className="flex h-full min-h-0 flex-col overflow-hidden"> {/* scorm-studio-embed: mediatheque-inline */}
+						<div className="min-h-0 flex-1 overflow-y-auto">
+							{filteredMediaItems.length > 0 ? (
+								<div className="p-4 pb-2">
+									<SelectableSurface
+										ariaLabel="Assets"
+										orderedIds={orderedMediaIds}
+										revealId={highlightMediaId}
+										onRevealComplete={clearHighlight}
+									>
+										<MediaScopeRegistrar />
+										<MediaItemList
+											items={filteredMediaItems}
+											mode={mediaViewMode}
+											onRemove={handleRemove}
+										/>
+									</SelectableSurface>
+								</div>
+							) : isDragOver ? (
+								<div className="p-4">
+									<MediaDragOverlay
+										isVisible={true}
+										isProcessing={isProcessing}
+										progress={progress}
+										onClick={openFilePicker}
+									/>
+								</div>
+							) : null}
+							<div className={cn("p-4", filteredMediaItems.length > 0 && "border-t pt-3")}>
+								<MediathequeSection />
+							</div>
+						</div>
+					</div>
+				) : filteredMediaItems.length > 0 ? (
 					<SelectableSurface
 						ariaLabel="Assets"
 						orderedIds={orderedMediaIds}
@@ -229,6 +260,20 @@ export function MediaView() {
 							onRemove={handleRemove}
 						/>
 					</SelectableSurface>
+				) : isDragOver ? (
+					<MediaDragOverlay
+						isVisible={true}
+						isProcessing={isProcessing}
+						progress={progress}
+						onClick={openFilePicker}
+					/>
+				) : (
+					<MediaDragOverlay
+						isVisible={true}
+						isProcessing={isProcessing}
+						progress={progress}
+						onClick={openFilePicker}
+					/>
 				)}
 			</PanelView>
 		</>

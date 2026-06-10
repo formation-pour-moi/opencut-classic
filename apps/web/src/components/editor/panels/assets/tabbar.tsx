@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	Tooltip,
 	TooltipContent,
@@ -12,13 +12,39 @@ import {
 	TAB_KEYS,
 	tabs,
 	useAssetsPanelStore,
+	type Tab,
 } from "@/components/editor/panels/assets/assets-panel-store";
+import { isScormStudioEmbedded } from "@/integrations/scorm-studio-types"; // scorm-studio-embed
 
 export function TabBar() {
 	const { activeTab, setActiveTab } = useAssetsPanelStore();
+	const [mounted, setMounted] = useState(false);
 	const [showTopFade, setShowTopFade] = useState(false);
 	const [showBottomFade, setShowBottomFade] = useState(false);
 	const scrollRef = useRef<HTMLDivElement>(null);
+
+	useEffect(() => {
+		setMounted(true);
+	}, []);
+
+	const visibleTabs = useMemo((): Tab[] => {
+		if (!mounted || !isScormStudioEmbedded()) {
+			return [...TAB_KEYS];
+		}
+
+		// scorm-studio-embed: Freesound API unavailable in iframe
+		return TAB_KEYS.filter((tabKey) => tabKey !== "sounds");
+	}, [mounted]);
+
+	useEffect(() => {
+		if (!mounted || !isScormStudioEmbedded()) {
+			return;
+		}
+
+		if (activeTab === "sounds") {
+			setActiveTab("media");
+		}
+	}, [activeTab, mounted, setActiveTab]);
 
 	const checkScrollPosition = useCallback(() => {
 		const element = scrollRef.current;
@@ -51,7 +77,7 @@ export function TabBar() {
 				ref={scrollRef}
 				className="scrollbar-hidden relative flex size-full p-1 flex-col items-center justify-start gap-0.5 overflow-y-auto"
 			>
-				{TAB_KEYS.map((tabKey) => {
+				{visibleTabs.map((tabKey) => {
 					const tab = tabs[tabKey];
 					return (
 						<Tooltip key={tabKey} delayDuration={10}>

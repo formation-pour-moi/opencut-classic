@@ -268,7 +268,7 @@ async function collectVisualSourceNode({
 		transform,
 		opacity: node.resolved.opacity,
 		blendMode: node.params.blendMode ?? "normal",
-		effectPassGroups: node.resolved.effectPasses,
+		effectPassGroups: node.resolved.effectPasses ?? [],
 		mask,
 	});
 	if (strokeLayer) {
@@ -319,7 +319,7 @@ function collectTextNode({
 		transform: fullCanvasTransform(renderer),
 		opacity: node.resolved.opacity,
 		blendMode: node.params.blendMode ?? "normal",
-		effectPassGroups: node.resolved.effectPasses,
+		effectPassGroups: node.resolved.effectPasses ?? [],
 		mask: null,
 	});
 }

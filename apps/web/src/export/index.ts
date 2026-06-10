@@ -25,6 +25,8 @@ export interface ExportResult {
 	buffer?: ArrayBuffer;
 	error?: string;
 	cancelled?: boolean;
+	effectiveFormat?: ExportFormat;
+	warning?: string;
 }
 
 export interface ExportState {

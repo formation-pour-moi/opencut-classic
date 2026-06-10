@@ -34,6 +34,7 @@ import {
 } from "@/components/section";
 import { useEditor } from "@/editor/use-editor";
 import { DEFAULT_EXPORT_OPTIONS } from "@/export/defaults";
+import { toast } from "sonner";
 
 function isExportFormat(value: string): value is ExportFormat {
 	return EXPORT_FORMAT_VALUES.some((formatValue) => formatValue === value);
@@ -129,10 +130,16 @@ function ExportPopover({
 		}
 
 		if (result.success && result.buffer) {
+			const outputFormat = result.effectiveFormat ?? format;
+
+			if (result.warning) {
+				toast.warning(result.warning);
+			}
+
 			downloadBuffer({
 				buffer: result.buffer,
-				filename: `${activeProject.metadata.name}${getExportFileExtension({ format })}`,
-				mimeType: getExportMimeType({ format }),
+				filename: `${activeProject.metadata.name}${getExportFileExtension({ format: outputFormat })}`,
+				mimeType: getExportMimeType({ format: outputFormat }),
 			});
 
 			editor.project.clearExportState();

@@ -16,6 +16,9 @@ import { Onboarding } from "@/components/editor/onboarding";
 import { MigrationDialog } from "@/project/components/migration-dialog";
 import { usePanelStore } from "@/editor/panel-store";
 import { usePasteMedia } from "@/media/use-paste-media";
+import { useScormStudioBridge } from "@/integrations/scorm-studio-bridge"; // scorm-studio-embed
+import { useAutoTranscription } from "@/integrations/use-auto-transcription"; // scorm-studio-embed
+import { useTranscriptionPersistence } from "@/integrations/use-transcription-persistence"; // scorm-studio-embed
 import { MobileGate } from "@/components/editor/mobile-gate";
 import { useMemo, useState } from "react";
 import { useEditor } from "@/editor/use-editor";
@@ -42,6 +45,7 @@ export default function Editor() {
 	return (
 		<MobileGate>
 			<EditorProvider projectId={projectId}>
+				<ScormStudioBridgeListener projectId={projectId} />
 				<div className="bg-background flex h-screen w-screen flex-col overflow-hidden">
 					<DegradedRendererBanner />
 					<EditorHeader />
@@ -57,7 +61,18 @@ export default function Editor() {
 	);
 }
 
+
+function ScormStudioBridgeListener({ projectId }: { projectId: string }) {
+	// scorm-studio-embed: pont TTS / import média avec SCORM Studio
+	useScormStudioBridge();
+	useTranscriptionPersistence(projectId);
+	useAutoTranscription();
+	return null;
+}
+
 function DegradedRendererBanner() {
+	// scorm-studio-embed: hide Chrome promo banner
+	return null;
 	const isDegraded = useEditor((e) => e.renderer.isDegraded);
 	const [dismissed, setDismissed] = useState(false);
 	if (!isDegraded || dismissed) return null;

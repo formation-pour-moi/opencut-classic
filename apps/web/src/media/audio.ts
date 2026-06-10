@@ -20,6 +20,7 @@ import { canTrackHaveAudio } from "@/timeline";
 import { mediaSupportsAudio } from "@/media/media-utils";
 import { getSourceTimeAtClipTime, renderRetimedBuffer } from "@/retime";
 import { Input, ALL_FORMATS, BlobSource, AudioBufferSink } from "mediabunny";
+import { isInputDisposedError } from "@/media/mediabunny";
 import { TICKS_PER_SECOND } from "@/wasm";
 import {
 	computeRmsBuckets,
@@ -331,6 +332,10 @@ async function resolveAudioBufferForAsset({
 
 		return await offlineContext.startRendering();
 	} catch (error) {
+		if (isInputDisposedError(error)) {
+			return null;
+		}
+
 		console.warn("Failed to decode asset audio:", error);
 		return null;
 	} finally {

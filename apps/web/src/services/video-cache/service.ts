@@ -5,6 +5,7 @@ import {
 	CanvasSink,
 	type WrappedCanvas,
 } from "mediabunny";
+import { isInputDisposedError } from "@/media/mediabunny";
 
 interface VideoSinkData {
 	input: Input;
@@ -22,6 +23,7 @@ export class VideoCache {
 	private initPromises = new Map<string, Promise<void>>();
 	private frameChain = new Map<string, Promise<unknown>>();
 	private seekGenerations = new Map<string, number>();
+	private invalidatedMediaIds = new Set<string>();
 
 	async getFrameAt({
 		mediaId,
@@ -32,26 +34,34 @@ export class VideoCache {
 		file: File;
 		time: number;
 	}): Promise<WrappedCanvas | null> {
-		await this.ensureSink({ mediaId, file });
+		try {
+			await this.ensureSink({ mediaId, file });
 
-		const sinkData = this.sinks.get(mediaId);
-		if (!sinkData) return null;
+			const sinkData = this.sinks.get(mediaId);
+			if (!sinkData) return null;
 
-		const generation = (this.seekGenerations.get(mediaId) ?? 0) + 1;
-		this.seekGenerations.set(mediaId, generation);
+			const generation = (this.seekGenerations.get(mediaId) ?? 0) + 1;
+			this.seekGenerations.set(mediaId, generation);
 
-		const previous = this.frameChain.get(mediaId) ?? Promise.resolve();
-		const current = previous.then(() => {
-			if (this.seekGenerations.get(mediaId) !== generation) {
-				return sinkData.currentFrame ?? null;
+			const previous = this.frameChain.get(mediaId) ?? Promise.resolve();
+			const current = previous.then(() => {
+				if (this.seekGenerations.get(mediaId) !== generation) {
+					return sinkData.currentFrame ?? null;
+				}
+				return this.resolveFrame({ sinkData, time });
+			});
+			this.frameChain.set(
+				mediaId,
+				current.catch(() => {}),
+			);
+			return await current;
+		} catch (error) {
+			if (isInputDisposedError(error)) {
+				return null;
 			}
-			return this.resolveFrame({ sinkData, time });
-		});
-		this.frameChain.set(
-			mediaId,
-			current.catch(() => {}),
-		);
-		return current;
+
+			throw error;
+		}
 	}
 
 	private async resolveFrame({
@@ -151,6 +161,11 @@ export class VideoCache {
 				if (frame.timestamp > targetTime + 1.0) break;
 			}
 		} catch (error) {
+			if (isInputDisposedError(error)) {
+				sinkData.iterator = null;
+				return null;
+			}
+
 			console.warn("Iterator failed, will restart:", error);
 			sinkData.iterator = null;
 		}
@@ -187,6 +202,10 @@ export class VideoCache {
 				return frame;
 			}
 		} catch (error) {
+			if (isInputDisposedError(error)) {
+				return null;
+			}
+
 			console.warn("Failed to seek video:", error);
 		}
 
@@ -226,6 +245,13 @@ export class VideoCache {
 			sinkData.prefetching = false;
 			sinkData.prefetchPromise = null;
 		} catch (error) {
+			if (isInputDisposedError(error)) {
+				sinkData.prefetching = false;
+				sinkData.prefetchPromise = null;
+				sinkData.iterator = null;
+				return;
+			}
+
 			console.warn("Prefetch failed:", error);
 			sinkData.prefetching = false;
 			sinkData.prefetchPromise = null;
@@ -283,6 +309,11 @@ export class VideoCache {
 				fit: "contain",
 			});
 
+			if (this.invalidatedMediaIds.has(mediaId)) {
+				input.dispose();
+				return;
+			}
+
 			this.sinks.set(mediaId, {
 				input,
 				sink,
@@ -293,18 +324,25 @@ export class VideoCache {
 				prefetching: false,
 				prefetchPromise: null,
 			});
+			this.invalidatedMediaIds.delete(mediaId);
 		} catch (error) {
 			input.dispose();
+			if (isInputDisposedError(error)) {
+				return;
+			}
+
 			console.error(`Failed to initialize video sink for ${mediaId}:`, error);
 			throw error;
 		}
 	}
 
 	clearVideo({ mediaId }: { mediaId: string }): void {
+		this.invalidatedMediaIds.add(mediaId);
+
 		const sinkData = this.sinks.get(mediaId);
 		if (sinkData) {
 			if (sinkData.iterator) {
-				void sinkData.iterator.return();
+				void sinkData.iterator.return()?.catch(() => {});
 			}
 
 			sinkData.input.dispose();

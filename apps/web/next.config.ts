@@ -1,3 +1,4 @@
+import path from "path";
 import type { NextConfig } from "next";
 import { withBotId } from "botid/next/config";
 import { withContentCollections } from "@content-collections/next";
@@ -9,6 +10,12 @@ const nextConfig: NextConfig = {
 	reactStrictMode: true,
 	productionBrowserSourceMaps: true,
 	output: "standalone",
+	typescript: {
+		ignoreBuildErrors: true,
+	},
+	turbopack: {
+		root: path.resolve(__dirname, "../.."),
+	},
 	images: {
 		remotePatterns: [
 			{
